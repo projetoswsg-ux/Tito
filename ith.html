@@ -589,6 +589,52 @@
     background: #04040a;
   }
 
+  /* Efeito Ken Burns cinematográfico para o Reel de fallback do trailer */
+  .stage-reel-img.is-kenburns {
+    animation: kbPan 6.5s ease-in-out infinite alternate;
+    transform-origin: center center;
+  }
+
+  @keyframes kbPan {
+    0% { transform: scale(1) translate3d(0, 0, 0); }
+    100% { transform: scale(1.09) translate3d(-1.5%, -1%, 0); }
+  }
+
+  .stage-yt-fallback-bar {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(7, 6, 15, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .stage-yt-fallback-bar a,
+  .stage-yt-fallback-bar button {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 92, 92, 0.72);
+    background: rgba(250, 92, 92, 0.25);
+    color: #ffd9d9;
+    text-decoration: none;
+    font-size: 9.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
   .stage-loading-badge {
     position: absolute;
     top: 8px;
@@ -3155,7 +3201,49 @@
     else if (media.vmId) src = buildVimeoEmbedUrl(media.vmId, state.trailerMuted);
     return `<iframe class="stage-iframe js-trailer-iframe" src="${esc(src)}" frameborder="0" loading="eager"
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write"
-      referrerpolicy="no-referrer" allowfullscreen title="Trailer do jogo"></iframe>`;
+      referrerpolicy="strict-origin-when-cross-origin" allowfullscreen title="Trailer do jogo"></iframe>`;
+  }
+
+  // Detecta se o ambiente atual não envia Referer HTTP (ex: file://), o que causa Erro 153 no YouTube
+  function canUseYouTubeEmbedHere() {
+    if (window.location.protocol === 'file:') return false;
+    if (window.location.origin === 'null' || !window.location.origin) return false;
+    return true;
+  }
+
+  function getYouTubeReelFrames(ytId) {
+    return [
+      `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+      `https://i.ytimg.com/vi/${ytId}/1.jpg`,
+      `https://i.ytimg.com/vi/${ytId}/2.jpg`,
+      `https://i.ytimg.com/vi/${ytId}/3.jpg`
+    ];
+  }
+
+  function mountYouTubeReelFallback(layer, game, ytId, onTryEmbed) {
+    const frames = getYouTubeReelFrames(ytId);
+    let idx = 0;
+    const ytWatch = `https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`;
+    layer.innerHTML = `
+      <img class="stage-reel-img is-kenburns" src="${esc(frames[0])}" alt="Preview de ${esc(game.title)}">
+      <div class="stage-yt-fallback-bar">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎞️ Preview animado (sem Erro 153)</span>
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          <button type="button" class="js-force-embed">🔄 Embed</button>
+          <a href="${esc(ytWatch)}" target="_blank" rel="noopener noreferrer">▶️ YouTube</a>
+        </div>
+      </div>`;
+    layer.classList.add('active');
+    layer.querySelector('.js-force-embed')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (typeof onTryEmbed === 'function') onTryEmbed();
+    });
+    activeReelTimer = setInterval(() => {
+      const img = layer.querySelector('.stage-reel-img');
+      if (!img) { clearReelTimers(); return; }
+      idx = (idx + 1) % frames.length;
+      img.src = frames[idx];
+    }, 2400);
   }
 
   function sendPlayerMuteCommand(containerEl, muted) {
@@ -3244,8 +3332,16 @@
       }
       activeStageGameId = game.id;
     } else if (kind === 'trailer' && hasTrailer) {
-      layer.innerHTML = buildTrailerIframeHtml(media);
-      layer.classList.add('active');
+      // Se estiver aberto localmente (file://), evita o Erro 153 usando Reel animado dos frames reais do YouTube
+      if (media.trailerKind === 'youtube' && media.ytId && !canUseYouTubeEmbedHere() && !slideEl.dataset.forceEmbed) {
+        mountYouTubeReelFallback(layer, game, media.ytId, () => {
+          slideEl.dataset.forceEmbed = '1';
+          mountStageSource(game, slideEl, 'trailer', media, false);
+        });
+      } else {
+        layer.innerHTML = buildTrailerIframeHtml(media);
+        layer.classList.add('active');
+      }
       frame.classList.add('is-trailer');
       // Inicia direto estilo TikTok, sem escudo de toque cobrindo o vídeo
       if (shield) shield.classList.remove('show');
@@ -3348,8 +3444,15 @@
         ? '🎮 Demo HTML5 oficial do itch.io. Se ficar em branco, toque em <strong>itch.io ↗</strong>.'
         : '⚠️ Usando CDN direta. Use <strong>itch.io ↗</strong> se exibir aviso.';
     } else if (chosen === 'trailer') {
-      body.innerHTML = buildTrailerIframeHtml(media);
-      hintEl.textContent = '🎬 Trailer oficial em tela cheia — use Próximo Trailer ⏭ para continuar!';
+      if (media.trailerKind === 'youtube' && media.ytId && !canUseYouTubeEmbedHere()) {
+        mountYouTubeReelFallback(body, game, media.ytId, () => {
+          body.innerHTML = buildTrailerIframeHtml(media);
+        });
+        hintEl.textContent = '🎞️ Modo preview animado (abra via http:// ou https:// para o embed direto do YouTube).';
+      } else {
+        body.innerHTML = buildTrailerIframeHtml(media);
+        hintEl.textContent = '🎬 Trailer oficial em tela cheia — use Próximo Trailer ⏭ para continuar!';
+      }
     } else if (chosen === 'reel') {
       let idx = 0;
       body.innerHTML = `<img class="stage-reel-img" src="${esc(media.screenshots[0])}" alt="${esc(game.title)}" style="object-fit:contain;background:#05050b;">`;
