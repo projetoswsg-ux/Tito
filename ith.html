@@ -361,62 +361,111 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    display: block;
+    display: none;
     z-index: 1;
     cursor: pointer;
   }
-
-  .utility-slide {
+  /* ===== PALCO FULLSCREEN DE TRAILERS (ESTILO TIKTOK, SEM BORDAS) ===== */
+  .cover-showcase {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
-    padding: 36px 26px 175px;
-    text-align: center;
-    background: radial-gradient(circle at 50% 35%, rgba(250, 92, 92, 0.2), rgba(10, 8, 22, 0.97) 65%), #07060f;
-  }
-
-  .loader-ring {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    border: 4px solid rgba(255, 255, 255, 0.12);
-    border-top-color: var(--itch-coral);
-    border-right-color: var(--neon-gold);
-    animation: spin360 0.85s linear infinite;
-    margin-bottom: 16px;
-    box-shadow: 0 0 28px rgba(250, 92, 92, 0.34);
-  }
-
-  /* ===== HUD DA ARENA ARCADE 2.5D ===== */
-  .arena-hud {
-    position: absolute;
-    top: calc(95px + var(--safe-top));
-    left: 12px;
-    right: 68px;
-    z-index: 12;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
+    gap: 0;
     pointer-events: none;
   }
 
-  .arena-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-family: 'Outfit', sans-serif;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.35px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(10, 8, 20, 0.64);
-    color: #fff;
+  .cover-showcase > * { pointer-events: auto; }
+
+  .cover-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+    overflow: hidden;
+    background: #05040b;
+    border: none;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .cover-frame.is-live,
+  .cover-frame.is-trailer {
+    transform: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  .slide:hover .cover-frame:not(.is-live):not(.is-trailer) {
+    transform: none;
+  }
+
+  .cover-frame img,
+  .cover-frame .cover-fallback-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .stage-media-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: none;
+    background: #04040a;
+    overflow: hidden;
+  }
+
+  .stage-media-layer.active {
+    display: block;
+  }
+
+  .stage-iframe,
+  .stage-video,
+  .stage-reel-img {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    object-fit: cover;
+    background: #04040a;
+  }
+
+  /* Zoom sutil para esconder bordas pretas, título e logo do YouTube */
+  .stage-iframe.js-trailer-iframe {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 178%;
+    height: 118%;
+    transform: translate(-50%, -50%) scale(1.06);
+    pointer-events: none;
+  }
+  .cover-frame-web,
+  .cover-frame-tag,
+  .arena-hud {
+    display: none !important;
+  }
+
+  .stage-toolbar {
+    position: absolute;
+    right: 9px;
+    top: calc(108px + var(--safe-top));
+    z-index: 18;
+    width: auto;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    overflow: visible;
   }
 
   .arena-pill.mode-pill {
@@ -2961,7 +3010,7 @@
 
   function buildYouTubeEmbedUrl(ytId, muted = true) {
     const m = muted ? 1 : 0;
-    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=${m}&loop=1&playlist=${encodeURIComponent(ytId)}&playsinline=1&rel=0&modestbranding=1&controls=1`;
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=${m}&loop=1&playlist=${encodeURIComponent(ytId)}&playsinline=1&rel=0&modestbranding=1&controls=0&iv_load_policy=3&disablekb=1&fs=0`;
   }
 
   function buildVimeoEmbedUrl(vmId, muted = true) {
@@ -4018,14 +4067,8 @@
 
   let rafId = null;
   function animationLoop(nowMs) {
-    rafId = requestAnimationFrame(animationLoop);
-    if (document.hidden || fsGameId) return;
-    if (!document.getElementById('view-home')?.classList.contains('active')) return;
-    if (!activeSlideEl?.dataset?.id) return;
-    const game = getGameById(activeSlideEl.dataset.id);
-    if (!game) return;
-    const canvas = activeSlideEl.querySelector('.stage-canvas-bg');
-    if (canvas) renderArcadeFrame(canvas, game, getOrCreateSim(game), nowMs);
+    // Modo 100% vídeo integrado — jogo da bolinha desativado para performance máxima
+    return;
   }
 
   // =========================================================================
@@ -4644,13 +4687,11 @@
       if (e.target.closest('.js-gift')) { openRewardModal(); return; }
       if (e.target.closest('.js-explore')) { openExploreSheet(game); return; }
 
-      if (e.target.classList.contains('stage-canvas-bg')) {
+      if (e.target.classList.contains('stage-canvas-bg') || e.target.closest('.cover-frame')) {
         const now = Date.now();
         if (now - lastCanvasTap < 270) {
           spawnStarBurst(e.clientX - slide.getBoundingClientRect().left, e.clientY - slide.getBoundingClientRect().top);
           if (!state.likes[game.id]) toggleLike(game, slide);
-        } else {
-          triggerBallJump(slide);
         }
         lastCanvasTap = now;
       }
